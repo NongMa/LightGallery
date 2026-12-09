@@ -26,11 +26,20 @@ object VideoThumbLoader {
             value.allocationByteCount.coerceAtLeast(1) / 1024
     }
 
+    private fun keyOf(item: MediaItem, targetPx: Int): String =
+        "${item.id}_${item.dateModifiedMillis}_$targetPx"
+
     suspend fun load(context: Context, item: MediaItem, targetPx: Int): Bitmap? =
         withContext(Dispatchers.IO) {
-            val key = "${item.id}_${item.dateModifiedMillis}_$targetPx"
+            val key = keyOf(item, targetPx)
             cache.get(key) ?: fetch(context, item, targetPx)?.also { cache.put(key, it) }
         }
+
+    /**
+     * 同步查内存 LRU（命中即返回，不触发取帧）。
+     * 供 UI 首帧直接用已缓存的帧，避免滚回该位置时先闪一帧占位图标再出图。
+     */
+    fun peek(item: MediaItem, targetPx: Int): Bitmap? = cache.get(keyOf(item, targetPx))
 
     private fun fetch(context: Context, item: MediaItem, targetPx: Int): Bitmap? {
         if (targetPx <= 0) return null

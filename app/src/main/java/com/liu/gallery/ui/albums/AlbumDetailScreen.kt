@@ -49,6 +49,7 @@ import com.liu.gallery.ui.components.SelectionBar
 import com.liu.gallery.ui.glass.GlassIconButton
 import com.liu.gallery.util.formatCount
 import com.liu.gallery.vm.AlbumViewModel
+import kotlinx.coroutines.flow.collect
 
 /** 相册详情（iOS 风格）：大标题 + 悬浮玻璃返回/排序钮 + 该文件夹全部内容 */
 @Composable
@@ -97,6 +98,14 @@ fun AlbumDetailScreen(
     val groups = remember(items) { groupByDate(items, GroupMode.DAY) }
     val selectionMode = selection.isNotEmpty()
     val selectedItems = remember(items, selection) { items.filter { it.id in selection } }
+
+    val gridState = rememberLazyGridState()
+    // 双击底部「相册」Tab（在详情页时同样属于相册 Tab）：回到顶部
+    LaunchedEffect(Unit) {
+        vm.scrollToTop.collect { route ->
+            if (route == "albums") gridState.scrollToItem(0)
+        }
+    }
 
     val backdrop: LayerBackdrop = rememberLayerBackdrop { drawContent() }
     var headerHeight: Dp by remember { androidx.compose.runtime.mutableStateOf(0.dp) }
@@ -154,7 +163,7 @@ fun AlbumDetailScreen(
                 },
                 onCellLongClick = { vm.toggleSelect(it.id) },
                 bigHeaders = false,
-                gridState = rememberLazyGridState(),
+                gridState = gridState,
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize(),
             )

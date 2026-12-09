@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -162,6 +163,12 @@ fun TimelineScreen(
         filtered.filter { it.id in selection }
     }
     val gridState = rememberLazyGridState()
+    // 双击底部「时光」Tab：回到顶部
+    LaunchedEffect(Unit) {
+        vm.scrollToTop.collect { route ->
+            if (route == "timeline") gridState.scrollToItem(0)
+        }
+    }
     // 快速位置跳变检测：相邻两次 emission 下标差 ≥ 6 认为是就位条 scrub（或大幅瞬跳），
     // 期间单元格走纯色块占位 / 就位条刻度常显；停止 300ms 后恢复常规渲染
     var rapidScrolling by remember { mutableStateOf(false) }

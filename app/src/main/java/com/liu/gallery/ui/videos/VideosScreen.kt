@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -53,6 +54,7 @@ import com.liu.gallery.ui.components.SelectionBar
 import com.liu.gallery.ui.glass.Springs
 import com.liu.gallery.util.formatCount
 import com.liu.gallery.vm.AlbumViewModel
+import kotlinx.coroutines.flow.collect
 
 /** 视频页（iOS 风格）：大标题 + 悬浮玻璃排序钮 + 16:9 宽卡 */
 @Composable
@@ -75,6 +77,12 @@ fun VideosScreen(
     var headerHeight: Dp by remember { androidx.compose.runtime.mutableStateOf(0.dp) }
     val density = LocalDensity.current
     val gridState = rememberLazyGridState()
+    // 双击底部「视频」Tab：回到顶部
+    LaunchedEffect(Unit) {
+        vm.scrollToTop.collect { route ->
+            if (route == "videos") gridState.scrollToItem(0)
+        }
+    }
 
     Box(
         modifier = modifier

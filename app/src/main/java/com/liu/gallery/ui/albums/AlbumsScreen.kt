@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +53,7 @@ import com.liu.gallery.ui.components.EmptyContent
 import com.liu.gallery.ui.components.MediaThumb
 import com.liu.gallery.util.formatCount
 import com.liu.gallery.vm.AlbumViewModel
+import kotlinx.coroutines.flow.collect
 
 /** 相册页：按文件夹归组的相册封面墙 */
 @Composable
@@ -62,6 +65,14 @@ fun AlbumsScreen(
 ) {
     val albums by vm.albums.collectAsState()
     val loading by vm.loading.collectAsState()
+
+    val gridState = rememberLazyGridState()
+    // 双击底部「相册」Tab：回到顶部
+    LaunchedEffect(Unit) {
+        vm.scrollToTop.collect { route ->
+            if (route == "albums") gridState.scrollToItem(0)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -108,6 +119,7 @@ fun AlbumsScreen(
 
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

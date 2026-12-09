@@ -192,8 +192,9 @@ object LivePhotoLoader {
                     val size = channel.size()
                     if (size < 4096) return@withContext null
 
-                    // 读尾部最多 2MB 找 ftyp
-                    val tailSize = minOf(size, 2L * 1024 * 1024).toInt()
+                    // 读尾部最多 8MB 找 ftyp（实况视频通常几秒，码率高时可达数 MB；
+                    // 若窗口太小，ftyp 落在窗口之外会提取失败 → 表现为"播放一闪而过/播不出"）
+                    val tailSize = minOf(size, 8L * 1024 * 1024).toInt()
                     val tail = ByteArray(tailSize)
                     channel.position(size - tailSize)
                     var off = 0
@@ -203,19 +204,31 @@ object LivePhotoLoader {
                         off += r
                     }
 
-                    val idx = lastIndexOf(tail, off, byteArrayOf(
+                    val ftyp = byteArrayOf(
                         'f'.code.toByte(), 't'.code.toByte(),
                         'y'.code.toByte(), 'p'.code.toByte(),
-                    ))
-                    if (idx < 4) return@withContext null
-
-                    val boxStartInTail = idx - 4
-                    val boxSize = ((tail[boxStartInTail].toInt() and 0xFF) shl 24) or
-                        ((tail[boxStartInTail + 1].toInt() and 0xFF) shl 16) or
-                        ((tail[boxStartInTail + 2].toInt() and 0xFF) shl 8) or
-                        (tail[boxStartInTail + 3].toInt() and 0xFF)
-                    // ftyp 盒通常 24~32 字节；数据段里碰巧出现的 ftyp 很难满足该约束
-                    if (boxSize !in 16..4096) return@withContext null
+                    )
+                    // 从尾部往前找"合法 ftyp 盒"：[4 字节大端大小][ftyp]，大小落在合理范围。
+                    // 压缩数据里偶尔也会出现 "ftyp" 字样，但前面 4 字节未必是合法盒大小；
+                    // 因此逐个往前校验，取最近一个合法者，而不是只认最后一个。
+                    var boxStartInTail = -1
+                    var searchEnd = off
+                    while (true) {
+                        val idx = lastIndexOf(tail, searchEnd, ftyp)
+                        if (idx < 4) break
+                        val candidate = idx - 4
+                        val boxSize = ((tail[candidate].toInt() and 0xFF) shl 24) or
+                            ((tail[candidate + 1].toInt() and 0xFF) shl 16) or
+                            ((tail[candidate + 2].toInt() and 0xFF) shl 8) or
+                            (tail[candidate + 3].toInt() and 0xFF)
+                        // ftyp 盒通常 16~64 字节；放宽到 4096 容忍厂商扩展
+                        if (boxSize in 16..4096) {
+                            boxStartInTail = candidate
+                            break
+                        }
+                        searchEnd = idx // 该处不是合法盒头，继续往前找
+                    }
+                    if (boxStartInTail < 0) return@withContext null
 
                     val videoStart = size - tailSize + boxStartInTail
                     val videoLength = size - videoStart

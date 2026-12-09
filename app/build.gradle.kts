@@ -14,8 +14,8 @@ android {
         applicationId = "com.liu.gallery"
         minSdk = 26          // 覆盖 Android 8.0 及以上
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

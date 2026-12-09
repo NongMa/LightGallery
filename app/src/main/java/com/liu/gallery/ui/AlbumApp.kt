@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -389,6 +390,7 @@ fun AlbumApp(vm: AlbumViewModel = viewModel()) {
                 backdrop = backdrop,
                 currentRoute = route,
                 onNavigate = ::navigateTop,
+                onReselect = { tabRoute -> vm.requestScrollToTop(tabRoute) },
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(bottom = 8.dp),
@@ -406,9 +408,9 @@ private fun GlassTabBar(
     backdrop: LayerBackdrop,
     currentRoute: String?,
     onNavigate: (String) -> Unit,
+    onReselect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = LocalHapticFeedback.current
     val tabs = remember {
         listOf(
             TabSpec("timeline", "时光", Icons.Outlined.CalendarMonth),
@@ -440,12 +442,9 @@ private fun GlassTabBar(
             GlassTabItem(
                 tab = tab,
                 selected = selected,
-                onClick = {
-                    if (!selected) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    onNavigate(tab.route)
-                },
+                onClick = { onNavigate(tab.route) },
+                // 双击已选中的 Tab：回到该 Tab 列表顶部
+                onReselect = { onReselect(tab.route) },
             )
         }
     }
@@ -456,7 +455,11 @@ private fun androidx.compose.foundation.layout.RowScope.GlassTabItem(
     tab: TabSpec,
     selected: Boolean,
     onClick: () -> Unit,
+    onReselect: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
+    // 上一次点击该 Tab 的时间。仅在"该 Tab 已被选中"时用于判定双击（回到顶部）
+    var lastTapAt by remember { mutableStateOf(0L) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -486,8 +489,22 @@ private fun androidx.compose.foundation.layout.RowScope.GlassTabItem(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
-            )
+            ) {
+                if (selected) {
+                    // 已在该 Tab：单击无操作，300ms 内双击则回到顶部
+                    val now = SystemClock.uptimeMillis()
+                    if (lastTapAt != 0L && now - lastTapAt <= 300L) {
+                        lastTapAt = 0L
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onReselect()
+                    } else {
+                        lastTapAt = now
+                    }
+                } else {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            }
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

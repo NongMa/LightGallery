@@ -101,6 +101,18 @@ class AlbumViewModel(app: Application) : AndroidViewModel(app) {
     private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val toast: SharedFlow<String> = _toast.asSharedFlow()
 
+    /**
+     * 双击底部 Tab 时的"回到顶部"请求。值为该 Tab 对应的路由（timeline / albums / videos），
+     * 由当前可见的屏幕自行消费并滚动自己的列表。
+     */
+    private val _scrollToTop = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val scrollToTop: SharedFlow<String> = _scrollToTop.asSharedFlow()
+
+    /** 请求某个 Tab 对应的列表回到顶部（双击该底部 Tab 触发） */
+    fun requestScrollToTop(tabRoute: String) {
+        _scrollToTop.tryEmit(tabRoute)
+    }
+
     private var refreshJob: Job? = null
 
     // ------------------------------------------------------------- 派生数据
@@ -184,6 +196,7 @@ class AlbumViewModel(app: Application) : AndroidViewModel(app) {
                 if (removed.isNotEmpty()) {
                     removed.forEach {
                         VideoThumbLoader.evict(it)
+                        com.liu.gallery.data.ImageThumbLoader.evict(it)
                         LivePhotoLoader.evict(it)
                     }
                     LivePhotoLoader.clearStale(getApplication(), newIds)

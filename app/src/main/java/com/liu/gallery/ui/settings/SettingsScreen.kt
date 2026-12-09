@@ -142,6 +142,7 @@ fun SettingsScreen(
                             clearAllCache(context)
                             kotlinx.coroutines.withContext(Dispatchers.Main) {
                                 VideoThumbLoader.clear()
+                                com.liu.gallery.data.ImageThumbLoader.clear()
                                 LivePhotoLoader.clearInMemory()
                                 cacheBytes = 0L
                                 clearing = false

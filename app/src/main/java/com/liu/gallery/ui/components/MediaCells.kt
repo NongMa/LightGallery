@@ -73,9 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Scale
 import my.nanihadesuka.compose.LazyVerticalGridScrollbar
@@ -83,6 +81,7 @@ import my.nanihadesuka.compose.ScrollbarLayoutSide
 import my.nanihadesuka.compose.ScrollbarSelectionActionable
 import my.nanihadesuka.compose.ScrollbarSelectionMode
 import my.nanihadesuka.compose.ScrollbarSettings
+import com.liu.gallery.data.ImageThumbLoader
 import com.liu.gallery.data.LivePhotoLoader
 import com.liu.gallery.data.MediaGroup
 import com.liu.gallery.data.MediaItem
@@ -120,25 +119,29 @@ fun MediaThumb(item: MediaItem, modifier: Modifier = Modifier, scrubbing: Boolea
     if (item.isVideo) {
         VideoThumb(item, modifier, scrubbing = false)
     } else {
-        // 与预取请求完全同参（size/scale/precision、同一 SingletonImageLoader），
-        // 滚动时直接命中内存缓存；remember 防止重组重建请求导致加载重启。
-        // 不做淡入（对齐 MIUI 秒显示），省掉淡入动画期间的持续重绘。
+        // 同步 LRU 优先：滚回已经看过的位置时，首帧直接出已解码位图，
+        // 不经过图片库的异步取图，也就不会出现“先空一帧再出图”的重新加载观感。
         val context = LocalContext.current
-        val request = remember(item.uri) {
-            ImageRequest.Builder(context)
-                .data(item.uri)
-                .size(THUMB_LOAD_PX, THUMB_LOAD_PX)
-                .scale(Scale.FILL)
-                .precision(Precision.INEXACT)
-                .crossfade(100)
-                .build()
+        val thumb by produceState<Bitmap?>(
+            initialValue = ImageThumbLoader.peek(item, THUMB_LOAD_PX),
+            key1 = item.id,
+            key2 = item.dateModifiedMillis,
+        ) {
+            value = ImageThumbLoader.load(context, item, THUMB_LOAD_PX)
         }
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            modifier = modifier,
-            contentScale = ContentScale.Crop,
-        )
+        val bitmap = thumb
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                modifier = modifier,
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.Low,
+            )
+        } else {
+            // 尚未解码（首次出现）：先铺底色，解码完成后自动出图
+            Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+        }
     }
 }
 
@@ -161,7 +164,8 @@ private fun VideoThumb(item: MediaItem, modifier: Modifier = Modifier, scrubbing
         return
     }
     val thumb by produceState<Bitmap?>(
-        initialValue = null,
+        // 首帧直接查 LRU：命中则立刻出图，不先闪一帧占位图标（滚回已看过位置时尤为重要）
+        initialValue = VideoThumbLoader.peek(item, THUMB_LOAD_PX),
         key1 = item.id,
         key2 = item.dateModifiedMillis,
     ) {
